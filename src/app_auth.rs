@@ -2,7 +2,8 @@ use crate::{GitHubAppConfig, GitHubError};
 use chrono::{DateTime, Duration, Utc};
 use jsonwebtoken::{encode, EncodingKey, Header, Algorithm};
 use serde::{Deserialize, Serialize};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use tokio::sync::Mutex;
 
 #[derive(Debug, Serialize)]
 struct Claims {
@@ -17,6 +18,7 @@ struct AccessTokenResponse {
     expires_at: String,
 }
 
+#[derive(Clone)]
 struct CachedToken {
     token: String,
     expires_at: DateTime<Utc>,
@@ -90,9 +92,34 @@ impl GitHubTokenProvider {
         })
     }
 
+    /// Get a valid token, fetching a new one if needed
+    ///
+    /// This implementation uses double-check locking to minimize contention:
+    /// 1. Quick read-only check if token is valid (fast path)
+    /// 2. If refresh needed, acquire lock and check again
+    /// 3. Only one task fetches new token, others wait and reuse it
     pub async fn get_token(&self) -> Result<String, GitHubError> {
-        let mut cached = self.cached_token.lock().unwrap();
-        
+        // Fast path: Check if we have a valid token without holding lock during HTTP
+        {
+            let cached = self.cached_token.lock().await;
+
+            if let Some(token) = &*cached {
+                let now = Utc::now();
+                let buffer = Duration::minutes(5);
+
+                // Token is still valid
+                if token.expires_at - buffer >= now {
+                    return Ok(token.token.clone());
+                }
+            }
+            // Lock released here automatically
+        }
+
+        // Slow path: Token expired or doesn't exist, need to refresh
+        // Acquire lock for the refresh operation
+        let mut cached = self.cached_token.lock().await;
+
+        // Double-check: Another task might have refreshed while we waited for lock
         let now = Utc::now();
         let should_refresh = match &*cached {
             None => true,
@@ -103,11 +130,13 @@ impl GitHubTokenProvider {
         };
 
         if should_refresh {
+            // Lock is held, but we're the only one doing the fetch
             let new_token = self.fetch_installation_token().await?;
             let token_str = new_token.token.clone();
             *cached = Some(new_token);
             Ok(token_str)
         } else {
+            // Another task refreshed while we waited
             Ok(cached.as_ref().unwrap().token.clone())
         }
     }

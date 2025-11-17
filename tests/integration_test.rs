@@ -137,3 +137,93 @@ fn test_ping_event_parsing() {
         _ => panic!("Expected Ping event"),
     }
 }
+
+#[tokio::test]
+async fn test_token_provider_concurrent_access() {
+    use github_app::GitHubTokenProvider;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let config = GitHubAppConfig::new(
+        123,
+        456,
+        "-----BEGIN RSA PRIVATE KEY-----\ntest\n-----END RSA PRIVATE KEY-----".to_string(),
+        "secret".to_string(),
+        "owner/repo".to_string(),
+        "main".to_string(),
+        PathBuf::from("/tmp/test"),
+        "**/*.yaml".to_string(),
+    );
+
+    let provider = Arc::new(GitHubTokenProvider::new(config));
+    let fetch_count = Arc::new(AtomicUsize::new(0));
+
+    // Spawn 10 concurrent tasks trying to get token
+    let mut handles = vec![];
+    for _ in 0..10 {
+        let provider_clone = Arc::clone(&provider);
+        let count_clone = Arc::clone(&fetch_count);
+
+        let handle = tokio::spawn(async move {
+            // This will fail (no valid GitHub credentials)
+            // but it tests that concurrent access doesn't panic or deadlock
+            let result = provider_clone.get_token().await;
+
+            // Count failed attempts (expected in test env)
+            if result.is_err() {
+                count_clone.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+        handles.push(handle);
+    }
+
+    // Wait for all tasks to complete
+    for handle in handles {
+        // Should not panic or timeout
+        assert!(handle.await.is_ok(), "Task should complete without panicking");
+    }
+
+    // All 10 should have failed gracefully (no GitHub creds)
+    assert_eq!(fetch_count.load(Ordering::SeqCst), 10);
+}
+
+#[tokio::test]
+async fn test_token_provider_no_deadlock() {
+    use github_app::GitHubTokenProvider;
+    use std::sync::Arc;
+    use tokio::time::{timeout, Duration};
+
+    let config = GitHubAppConfig::new(
+        123,
+        456,
+        "-----BEGIN RSA PRIVATE KEY-----\ntest\n-----END RSA PRIVATE KEY-----".to_string(),
+        "secret".to_string(),
+        "owner/repo".to_string(),
+        "main".to_string(),
+        PathBuf::from("/tmp/test"),
+        "**/*.yaml".to_string(),
+    );
+
+    let provider = Arc::new(GitHubTokenProvider::new(config));
+
+    // Spawn many concurrent requests
+    let mut handles = vec![];
+    for _ in 0..100 {
+        let provider_clone = Arc::clone(&provider);
+        handles.push(tokio::spawn(async move {
+            let _ = provider_clone.get_token().await;
+        }));
+    }
+
+    // All tasks should complete within 5 seconds (no deadlock)
+    let join_all = async {
+        for handle in handles {
+            handle.await.unwrap();
+        }
+    };
+
+    assert!(
+        timeout(Duration::from_secs(5), join_all).await.is_ok(),
+        "Token provider should not deadlock with concurrent access"
+    );
+}
