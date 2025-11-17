@@ -18,9 +18,7 @@ impl GitHubGitOps {
 
     fn run_git_command(&self, args: &[&str], cwd: Option<&Path>) -> Result<String, GitHubError> {
         let mut cmd = Command::new("git");
-        cmd.args(args)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+        cmd.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
 
         if let Some(dir) = cwd {
             cmd.current_dir(dir);
@@ -109,9 +107,7 @@ impl GitHubGitOps {
         for entry in glob::glob(&pattern)? {
             let path = entry?;
             let content = std::fs::read_to_string(&path)?;
-            let manifest: T = serde_yaml::from_str(&content).map_err(|e| {
-                GitHubError::Yaml(e)
-            })?;
+            let manifest: T = serde_yaml::from_str(&content).map_err(GitHubError::Yaml)?;
             manifests.push(manifest);
         }
 

@@ -1,4 +1,4 @@
-use github_app::{GitHubAppConfig, WebhookVerifier, WebhookEvent};
+use github_app::{GitHubAppConfig, WebhookEvent, WebhookVerifier};
 use std::path::PathBuf;
 
 #[test]
@@ -13,9 +13,9 @@ fn test_config_validation() {
         PathBuf::from("/tmp/test"),
         "**/*.yaml".to_string(),
     );
-    
+
     assert!(valid_config.validate().is_ok());
-    
+
     let invalid_config = GitHubAppConfig::new(
         0,
         456,
@@ -26,7 +26,7 @@ fn test_config_validation() {
         PathBuf::from("/tmp/test"),
         "**/*.yaml".to_string(),
     );
-    
+
     assert!(invalid_config.validate().is_err());
 }
 
@@ -42,15 +42,16 @@ fn test_webhook_signature_verification() {
         PathBuf::from("/tmp/test"),
         "**/*.yaml".to_string(),
     );
-    
+
     let verifier = WebhookVerifier::new(&config);
-    
+
     let body = b"{\"ref\":\"refs/heads/main\"}";
-    let valid_signature = "sha256=8c9b5f8f7f9d4e6c5d4b3a2f1e0d9c8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f3e2d1";
-    
+    let valid_signature =
+        "sha256=8c9b5f8f7f9d4e6c5d4b3a2f1e0d9c8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f3e2d1";
+
     let result = verifier.verify_signature(valid_signature, body);
     assert!(result.is_err());
-    
+
     let invalid_signature = "sha256=invalid";
     let result = verifier.verify_signature(invalid_signature, body);
     assert!(result.is_err());
@@ -68,9 +69,9 @@ fn test_push_event_parsing() {
         PathBuf::from("/tmp/test"),
         "**/*.yaml".to_string(),
     );
-    
+
     let verifier = WebhookVerifier::new(&config);
-    
+
     let body = br#"{
         "ref": "refs/heads/main",
         "repository": {
@@ -81,18 +82,18 @@ fn test_push_event_parsing() {
             "id": "abc123"
         }
     }"#;
-    
+
     use hmac::{Hmac, Mac};
     use sha2::Sha256;
     type HmacSha256 = Hmac<Sha256>;
-    
+
     let mut mac = HmacSha256::new_from_slice(b"test_secret").unwrap();
     mac.update(body);
     let result = mac.finalize();
     let signature = format!("sha256={}", hex::encode(result.into_bytes()));
-    
+
     let event = verifier.parse_event("push", &signature, body).unwrap();
-    
+
     match event {
         WebhookEvent::Push(push_event) => {
             assert_eq!(push_event.git_ref, "refs/heads/main");
@@ -116,24 +117,24 @@ fn test_ping_event_parsing() {
         PathBuf::from("/tmp/test"),
         "**/*.yaml".to_string(),
     );
-    
+
     let verifier = WebhookVerifier::new(&config);
-    
+
     let body = b"{}";
-    
+
     use hmac::{Hmac, Mac};
     use sha2::Sha256;
     type HmacSha256 = Hmac<Sha256>;
-    
+
     let mut mac = HmacSha256::new_from_slice(b"test_secret").unwrap();
     mac.update(body);
     let result = mac.finalize();
     let signature = format!("sha256={}", hex::encode(result.into_bytes()));
-    
+
     let event = verifier.parse_event("ping", &signature, body).unwrap();
-    
+
     match event {
-        WebhookEvent::Ping => {},
+        WebhookEvent::Ping => {}
         _ => panic!("Expected Ping event"),
     }
 }
@@ -141,8 +142,8 @@ fn test_ping_event_parsing() {
 #[tokio::test]
 async fn test_token_provider_concurrent_access() {
     use github_app::GitHubTokenProvider;
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
 
     let config = GitHubAppConfig::new(
         123,
@@ -180,7 +181,10 @@ async fn test_token_provider_concurrent_access() {
     // Wait for all tasks to complete
     for handle in handles {
         // Should not panic or timeout
-        assert!(handle.await.is_ok(), "Task should complete without panicking");
+        assert!(
+            handle.await.is_ok(),
+            "Task should complete without panicking"
+        );
     }
 
     // All 10 should have failed gracefully (no GitHub creds)

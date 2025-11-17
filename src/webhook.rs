@@ -26,11 +26,9 @@ pub struct Commit {
 
 impl PushEvent {
     pub fn branch(&self) -> Option<String> {
-        if let Some(branch) = self.git_ref.strip_prefix("refs/heads/") {
-            Some(branch.to_string())
-        } else {
-            None
-        }
+        self.git_ref
+            .strip_prefix("refs/heads/")
+            .map(|branch| branch.to_string())
     }
 
     pub fn commit_sha(&self) -> Option<String> {
@@ -57,17 +55,18 @@ impl WebhookVerifier {
     }
 
     pub fn verify_signature(&self, signature: &str, body: &[u8]) -> Result<(), GitHubError> {
-        let signature = signature.strip_prefix("sha256=")
+        let signature = signature
+            .strip_prefix("sha256=")
             .ok_or(GitHubError::InvalidSignature)?;
 
-        let expected_signature = hex::decode(signature)
-            .map_err(|_| GitHubError::InvalidSignature)?;
+        let expected_signature =
+            hex::decode(signature).map_err(|_| GitHubError::InvalidSignature)?;
 
         let mut mac = HmacSha256::new_from_slice(self.secret.as_bytes())
             .map_err(|e| GitHubError::Other(format!("Failed to create HMAC: {}", e)))?;
-        
+
         mac.update(body);
-        
+
         mac.verify_slice(&expected_signature)
             .map_err(|_| GitHubError::InvalidSignature)?;
 

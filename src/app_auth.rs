@@ -1,6 +1,6 @@
 use crate::{GitHubAppConfig, GitHubError};
 use chrono::{DateTime, Duration, Utc};
-use jsonwebtoken::{encode, EncodingKey, Header, Algorithm};
+use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tokio::sync::Mutex;
@@ -57,13 +57,14 @@ impl GitHubTokenProvider {
 
     async fn fetch_installation_token(&self) -> Result<CachedToken, GitHubError> {
         let jwt = self.create_jwt()?;
-        
+
         let url = format!(
             "https://api.github.com/app/installations/{}/access_tokens",
             self.config.installation_id
         );
 
-        let response = self.client
+        let response = self
+            .client
             .post(&url)
             .header("Authorization", format!("Bearer {}", jwt))
             .header("Accept", "application/vnd.github+json")
