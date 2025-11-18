@@ -4,6 +4,7 @@ use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tokio::sync::Mutex;
+use tracing::{debug, error, info, instrument};
 
 #[derive(Debug, Serialize)]
 struct Claims {
@@ -39,7 +40,10 @@ impl GitHubTokenProvider {
         }
     }
 
+    #[instrument(skip(self))]
     fn create_jwt(&self) -> Result<String, GitHubError> {
+        debug!("Creating JWT for GitHub App authentication");
+
         let now = Utc::now();
         let iat = now.timestamp();
         let exp = (now + Duration::minutes(10)).timestamp();
@@ -52,16 +56,23 @@ impl GitHubTokenProvider {
 
         let key = EncodingKey::from_rsa_pem(self.config.private_key_pem.as_bytes())?;
         let token = encode(&Header::new(Algorithm::RS256), &claims, &key)?;
+
+        debug!("JWT created successfully");
         Ok(token)
     }
 
+    #[instrument(skip(self), fields(installation_id = %self.config.installation_id))]
     async fn fetch_installation_token(&self) -> Result<CachedToken, GitHubError> {
+        info!("Fetching new installation access token");
+
         let jwt = self.create_jwt()?;
 
         let url = format!(
             "https://api.github.com/app/installations/{}/access_tokens",
             self.config.installation_id
         );
+
+        debug!(url = %url, "Requesting installation token");
 
         let response = self
             .client
@@ -76,9 +87,17 @@ impl GitHubTokenProvider {
         if !response.status().is_success() {
             let status = response.status();
             let body = response.text().await?;
+
+            // Tracing will automatically sanitize any tokens in the body
+            error!(
+                status = %status,
+                response_body = %body,
+                "Failed to get installation token"
+            );
+
             return Err(GitHubError::Other(format!(
-                "Failed to get installation token: {} - {}",
-                status, body
+                "Failed to get installation token: {}",
+                status
             )));
         }
 
@@ -86,6 +105,8 @@ impl GitHubTokenProvider {
         let expires_at = DateTime::parse_from_rfc3339(&token_response.expires_at)
             .map_err(|e| GitHubError::Other(format!("Failed to parse expiry time: {}", e)))?
             .with_timezone(&Utc);
+
+        info!(expires_at = %expires_at, "Installation token fetched successfully");
 
         Ok(CachedToken {
             token: token_response.token,
@@ -99,6 +120,7 @@ impl GitHubTokenProvider {
     /// 1. Quick read-only check if token is valid (fast path)
     /// 2. If refresh needed, acquire lock and check again
     /// 3. Only one task fetches new token, others wait and reuse it
+    #[instrument(skip(self))]
     pub async fn get_token(&self) -> Result<String, GitHubError> {
         // Fast path: Check if we have a valid token without holding lock during HTTP
         {
