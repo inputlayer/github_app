@@ -2,6 +2,15 @@
 name = "github_app"
 version = "0.1.0"
 edition = "2021"
+authors = ["InputLayer"]
+description = "A Rust library for GitHub App integration with GitOps support - JWT authentication, webhook verification, and Git-based manifest management"
+license = "MIT"
+repository = "https://github.com/inputlayer/github_app"
+homepage = "https://github.com/inputlayer/github_app"
+documentation = "https://docs.rs/github_app"
+readme = "README.md"
+keywords = ["github", "webhook", "gitops", "authentication", "jwt"]
+categories = ["api-bindings", "authentication", "web-programming"]
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }

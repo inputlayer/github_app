@@ -13,6 +13,7 @@ pub struct GitHubAppConfig {
 }
 
 impl GitHubAppConfig {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         app_id: u64,
         installation_id: u64,
@@ -37,25 +38,39 @@ impl GitHubAppConfig {
 
     pub fn validate(&self) -> Result<(), crate::error::GitHubError> {
         if self.app_id == 0 {
-            return Err(crate::error::GitHubError::Config("app_id cannot be 0".to_string()));
+            return Err(crate::error::GitHubError::Config(
+                "app_id cannot be 0".to_string(),
+            ));
         }
         if self.installation_id == 0 {
-            return Err(crate::error::GitHubError::Config("installation_id cannot be 0".to_string()));
+            return Err(crate::error::GitHubError::Config(
+                "installation_id cannot be 0".to_string(),
+            ));
         }
         if self.private_key_pem.is_empty() {
-            return Err(crate::error::GitHubError::Config("private_key_pem cannot be empty".to_string()));
+            return Err(crate::error::GitHubError::Config(
+                "private_key_pem cannot be empty".to_string(),
+            ));
         }
         if self.webhook_secret.is_empty() {
-            return Err(crate::error::GitHubError::Config("webhook_secret cannot be empty".to_string()));
+            return Err(crate::error::GitHubError::Config(
+                "webhook_secret cannot be empty".to_string(),
+            ));
         }
         if self.repo.is_empty() {
-            return Err(crate::error::GitHubError::Config("repo cannot be empty".to_string()));
+            return Err(crate::error::GitHubError::Config(
+                "repo cannot be empty".to_string(),
+            ));
         }
         if self.branch.is_empty() {
-            return Err(crate::error::GitHubError::Config("branch cannot be empty".to_string()));
+            return Err(crate::error::GitHubError::Config(
+                "branch cannot be empty".to_string(),
+            ));
         }
         if self.manifest_glob.is_empty() {
-            return Err(crate::error::GitHubError::Config("manifest_glob cannot be empty".to_string()));
+            return Err(crate::error::GitHubError::Config(
+                "manifest_glob cannot be empty".to_string(),
+            ));
         }
         Ok(())
     }
